@@ -24,12 +24,13 @@ public class UserController {
         this.userService = userService;
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse create(@Valid @RequestBody CreateUserRequest request) {
         return userService.create(request);
     }
-
 
     @PreAuthorize("hasRole('ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -38,7 +39,6 @@ public class UserController {
 
         return userService.getById(id);
     }
-
 
     @PreAuthorize("hasRole('ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -50,8 +50,7 @@ public class UserController {
         return userService.getUsers(search, pageable);
     }
 
-
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping(path = "/{id}")
     public UserResponse update(

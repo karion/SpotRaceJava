@@ -1,6 +1,8 @@
 package pl.net.karion.SpotRacer.user.model;
 
 import jakarta.persistence.*;
+import pl.net.karion.SpotRacer.company.model.Company;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -33,16 +35,28 @@ public class User {
     @Column(name = "role")
     private Set<Role> roles = new HashSet<Role>();
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    private Company company;
+
     protected User() {
         // wymagane przez JPA
     }
 
-    public User(UUID id, String email, String passwordHash, String firstname, String lastname) {
+    public User(
+        UUID id,
+        String email,
+        String passwordHash,
+        String firstname,
+        String lastname,
+        Company company
+    ) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.firstname = firstname;
         this.lastname = lastname;
+        this.company = company;
     }
 
     public UUID getId() {
@@ -95,5 +109,13 @@ public class User {
 
     public String getFullname() {
         return this.firstname + " " + this.lastname;
+    }
+
+    public Company getCompany() {
+        return company;
+    }
+
+    public void setCompany(Company company) {
+        this.company = company;
     }
 }

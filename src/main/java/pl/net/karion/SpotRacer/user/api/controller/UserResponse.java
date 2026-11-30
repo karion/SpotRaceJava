@@ -1,5 +1,6 @@
 package pl.net.karion.SpotRacer.user.api.controller;
 
+import pl.net.karion.SpotRacer.company.model.Company;
 import pl.net.karion.SpotRacer.user.model.Role;
 
 import java.util.Set;
@@ -14,12 +15,24 @@ public class UserResponse{
 
     private final Set<Role> roles;
 
-    public UserResponse(UUID id, String email, String firstname, String lastname, Set<Role> roles) {
+    private final UUID companyId;
+    private final String companyName;
+
+    public UserResponse(
+        UUID id,
+        String email,
+        String firstname,
+        String lastname,
+        Set<Role> roles,
+        Company company
+    ) {
         this.id = id;
         this.email = email;
         this.firstname = firstname;
         this.lastname = lastname;
         this.roles = roles;
+        this.companyId = company != null ? company.getId() : null;
+        this.companyName = company != null ? company.getName() : null;
     }
 
     public UUID getId() {
@@ -40,5 +53,13 @@ public class UserResponse{
 
     public Set<Role> getRoles() {
         return roles;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
+    }
+
+    public String getCompanyName() {
+        return companyName;
     }
 }

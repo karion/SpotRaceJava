@@ -11,9 +11,7 @@ import pl.net.karion.SpotRacer.company.exception.CompanyNotFound;
 import pl.net.karion.SpotRacer.reservation.exception.*;
 import pl.net.karion.SpotRacer.spot.exception.LocationNotFoundException;
 import pl.net.karion.SpotRacer.spot.exception.SpotNotFoundException;
-import pl.net.karion.SpotRacer.user.exception.UserEmailTakenException;
-import pl.net.karion.SpotRacer.user.exception.UserMustHaveRoleException;
-import pl.net.karion.SpotRacer.user.exception.UserNotFoundException;
+import pl.net.karion.SpotRacer.user.exception.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -120,4 +118,15 @@ public class GlobalExceptionHandler {
         return new ErrorResponse(ex.getMessage());
     }
 
+    @ExceptionHandler(CantChangeCompanyException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleCompanyHaveActiveElements(CantChangeCompanyException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
+
+    @ExceptionHandler(CantSetOtherCompanyThenOwnException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleCompanyHaveActiveElements(CantSetOtherCompanyThenOwnException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
 }
