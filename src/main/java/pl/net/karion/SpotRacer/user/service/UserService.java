@@ -6,12 +6,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import pl.net.karion.SpotRacer.company.exception.CompanyNotFound;
+import pl.net.karion.SpotRacer.company.model.Company;
+import pl.net.karion.SpotRacer.company.model.CompanyRepository;
+import pl.net.karion.SpotRacer.security.model.CurrentUser;
+import pl.net.karion.SpotRacer.security.service.CurrentUserProvider;
 import pl.net.karion.SpotRacer.user.api.controller.CreateUserRequest;
 import pl.net.karion.SpotRacer.user.api.controller.UpdateUserRequest;
 import pl.net.karion.SpotRacer.user.api.controller.UserResponse;
-import pl.net.karion.SpotRacer.user.exception.UserEmailTakenException;
-import pl.net.karion.SpotRacer.user.exception.UserMustHaveRoleException;
-import pl.net.karion.SpotRacer.user.exception.UserNotFoundException;
+import pl.net.karion.SpotRacer.user.exception.*;
 import pl.net.karion.SpotRacer.user.model.Role;
 import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
@@ -25,13 +28,19 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CurrentUserProvider currentUserProvider;
+    private final CompanyRepository companyRepository;
 
     public UserService(
-            UserRepository userRepository,
-            PasswordEncoder passwordEncoder
+        UserRepository userRepository,
+        PasswordEncoder passwordEncoder,
+        CurrentUserProvider currentUserProvider,
+        CompanyRepository companyRepository
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.currentUserProvider = currentUserProvider;
+        this.companyRepository = companyRepository;
     }
 
     @Transactional
@@ -40,13 +49,21 @@ public class UserService {
             throw new UserEmailTakenException();
         }
 
+        Company company = (request.getCompanyId() != null)?
+            this.companyRepository.findById(request.getCompanyId()).orElseThrow(CompanyNotFound::new) :
+            null
+        ;
+
+        this.checkCompanyChangePermission(null, company);
+
         String encodedPassword = this.passwordEncoder.encode(request.getPassword());
         User user = new User(
-                UUID.randomUUID(),
-                request.getEmail(),
-                encodedPassword,
-                request.getFirstname(),
-                request.getLastname()
+            UUID.randomUUID(),
+            request.getEmail(),
+            encodedPassword,
+            request.getFirstname(),
+            request.getLastname(),
+            company
         );
 
         user.addRole(Role.USER);
@@ -64,6 +81,49 @@ public class UserService {
             }
             throw ex;
         }
+    }
+
+    private void checkUpdateCompanyChangePermission(Company currentCompany, Company newCompany) throws IllegalStateException {
+        CurrentUser currentUser = this.currentUserProvider.currentUser();
+
+        if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
+            if (currentCompany == null) {
+                throw new CantSetOtherCompanyThenOwnException();
+            }
+            User fullCurrentUser = this.userRepository.findById(currentUser.id()).orElse(null);
+
+            if (!fullCurrentUser.getCompany().getId().equals(currentCompany.getId())) {
+                throw new CantSetOtherCompanyThenOwnException();
+            }
+        }
+
+        this.checkCompanyChangePermission(currentCompany, newCompany);
+    }
+
+    private void checkCompanyChangePermission(Company currentCompany, Company newCompany) throws IllegalStateException {
+
+        CurrentUser currentUser = this.currentUserProvider.currentUser();
+
+        if (currentCompany != null) {
+            if (newCompany == null || !currentCompany.getId().equals(newCompany.getId())) {
+                throw new CantChangeCompanyException();
+            }
+        }
+
+        if (currentUser.hasRole(Role.ADMIN)) {
+            return;
+        }
+
+        if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
+            User fullCurrentUser = this.userRepository.findById(currentUser.id()).orElse(null);
+
+            if (newCompany == null || !fullCurrentUser.getCompany().getId().equals(newCompany.getId())) {
+                throw new CantSetOtherCompanyThenOwnException();
+            }
+            return;
+        }
+
+        throw new IllegalStateException("Program beyond the supported roles");
     }
 
     public UserResponse getById(UUID id) {
@@ -87,8 +147,18 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(UserNotFoundException::new);
 
+        Company company = (request.companyId() != null) ?
+            this.companyRepository.findById(request.companyId()).orElseThrow(CompanyNotFound::new):
+            null
+        ;
+
+        this.checkUpdateCompanyChangePermission(user.getCompany(), company);
+
         user.setFirstname(request.firstname());
         user.setLastname(request.lastname());
+        if (company != null) {
+            user.setCompany(company);
+        }
 
         User savedUser = userRepository.save(user);
 

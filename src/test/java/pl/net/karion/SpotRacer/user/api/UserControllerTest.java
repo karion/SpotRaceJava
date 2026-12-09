@@ -6,29 +6,33 @@ import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import pl.net.karion.SpotRacer.reservation.model.Reservation;
+import pl.net.karion.SpotRacer.company.exception.CompanyNameCollision;
+import pl.net.karion.SpotRacer.company.fixture.CompanyFixture;
+import pl.net.karion.SpotRacer.company.model.Company;
 import pl.net.karion.SpotRacer.support.IntegrationTest;
+import pl.net.karion.SpotRacer.user.exception.CantChangeCompanyException;
+import pl.net.karion.SpotRacer.user.exception.CantSetOtherCompanyThenOwnException;
 import pl.net.karion.SpotRacer.user.fixture.UserFixture;
 import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-class UserControllerTest extends IntegrationTest {
+    class UserControllerTest extends IntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -37,28 +41,77 @@ class UserControllerTest extends IntegrationTest {
     private UserFixture userFixture;
 
     @Autowired
+    private CompanyFixture companyFixture;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Test
     void shouldCreateUser() throws Exception {
+
         String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-%s@example.com".formatted(suffix));
+
         String email = "john-api-" + suffix + "@example.com";
         String body = """
                 {
                   "email": "%s",
                   "password": "secret123",
                   "firstname": "John",
-                  "lastname": "Doe"
+                  "lastname": "Doe",
+                  "companyId": null
                 }
                 """.formatted(email);
 
         mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
                 .contentType(APPLICATION_JSON)
-                .content(body))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.email").value(email))
-                .andExpect(jsonPath("$.firstname").value("John"))
-                .andExpect(jsonPath("$.lastname").value("Doe"))
+                .content(body)
+            )
+
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value("John"))
+            .andExpect(jsonPath("$.lastname").value("Doe"))
+        ;
+    }
+
+    @Test
+    void shouldCreateUserWithCompany() throws Exception {
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-%s@example.com".formatted(suffix));
+
+        Company company = this.companyFixture.createCompany();
+        String email = "john-api-" + suffix + "@example.com";
+        String body = """
+                {
+                  "email": "%s",
+                  "password": "secret123",
+                  "firstname": "John",
+                  "lastname": "Doe",
+                  "companyId": "%s"
+                }
+                """.formatted(email, company.getId().toString());
+
+        mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(APPLICATION_JSON)
+                .content(body)
+            )
+
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value("John"))
+            .andExpect(jsonPath("$.lastname").value("Doe"))
+            .andExpect(jsonPath("$.companyId").value(company.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(company.getName()))
         ;
     }
 
@@ -104,6 +157,8 @@ class UserControllerTest extends IntegrationTest {
     @Test
     void shouldFailWhenCreateWithSameEmail() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-%s@example.com".formatted(suffix));
+
         String email = "pp-api-" + suffix + "@example.com";
 
         User saved = userFixture.createUser(email, "Paulina", "Pobrana");
@@ -118,9 +173,109 @@ class UserControllerTest extends IntegrationTest {
                 """.formatted(email);
 
         mockMvc.perform(post("/api/user")
-                        .contentType(APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isConflict())
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isConflict())
+        ;
+    }
+
+    @Test
+    void shouldBlockCompanyAdminCreatingWithoutCompany() throws Exception {
+        Company company = this.companyFixture.createCompany();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createCompanyAdmin("admin-%s@example.com".formatted(suffix), company);
+
+        String email = "pp-api-" + suffix + "@example.com";
+        String body = """
+            {
+              "email": "%s",
+              "password": "secret123",
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": null
+            }
+            """.formatted(email);
+
+        mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(CantSetOtherCompanyThenOwnException.CANT_SET_OTHER_COMPANY_THEN_OWN))
+        ;
+    }
+
+    @Test
+    void shouldBlockCompanyAdminCreatingWithOtherCompany() throws Exception {
+        Company adminCompany = this.companyFixture.createCompany();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createCompanyAdmin("admin-%s@example.com".formatted(suffix), adminCompany);
+
+        Company userCompany = this.companyFixture.createCompany();
+        String email = "pp-api-" + suffix + "@example.com";
+        String body = """
+            {
+              "email": "%s",
+              "password": "secret123",
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(email, userCompany.getId().toString());
+
+        mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.message").value(CantSetOtherCompanyThenOwnException.CANT_SET_OTHER_COMPANY_THEN_OWN))
+        ;
+    }
+
+    @Test
+    void shouldCompanyAdminCreateUser() throws Exception {
+        Company company = this.companyFixture.createCompany();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createCompanyAdmin("admin-%s@example.com".formatted(suffix), company);
+
+        String email = "pp-api-" + suffix + "@example.com";
+        String body = """
+            {
+              "email": "%s",
+              "password": "secret123",
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(email, company.getId().toString());
+
+        mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value("John"))
+            .andExpect(jsonPath("$.lastname").value("Doe"))
+            .andExpect(jsonPath("$.companyId").value(company.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(company.getName()))
         ;
     }
 
@@ -164,13 +319,15 @@ class UserControllerTest extends IntegrationTest {
     @Test
     void shouldBlockOnRequestWithConflict() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-%s@example.com".formatted(suffix));
         String email = "john-api-" + suffix + "@example.com";
         String body1 = """
                 {
                   "email": "%s",
                   "password": "secret123",
                   "firstname": "John",
-                  "lastname": "Doe"
+                  "lastname": "Doe",
+                  "companyId": null
                 }
                 """.formatted(email);
 
@@ -179,27 +336,38 @@ class UserControllerTest extends IntegrationTest {
                   "email": "%s",
                   "password": "secret123",
                   "firstname": "Other",
-                  "lastname": "User"
+                  "lastname": "User",
+                  "companyId": null
                 }
                 """.formatted(email);
 
 
         Callable<MvcResult> requestA = () -> {
-            return mockMvc.perform(post("/api/user")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body1)
+            return mockMvc.perform(
+                post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                 )
-                .andReturn()
-                ;
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body1)
+            )
+            .andReturn()
+            ;
         };
 
         Callable<MvcResult> requestB = () -> {
-            return mockMvc.perform(post("/api/user")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(body2)
+            return mockMvc.perform(
+                post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                 )
-                .andReturn()
-                ;
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body2)
+            )
+            .andReturn()
+            ;
         };
 
         //userRepository.existsByEmail(request.getEmail())) {
@@ -259,5 +427,302 @@ class UserControllerTest extends IntegrationTest {
         } finally {
             repositoryProxy.removeAdvice(interceptor);
         }
+    }
+
+//    1. COMPANY_ADMIN tworzy pracownika we własnej firmie — 201, poprawne companyId w odpowiedzi i w bazie.
+//    Są testy dwóch odmów przy tworzeniu, ale brakuje dozwolonego przypadku.
+//    2. COMPANY_ADMIN próbuje aktualizować pracownika firmy B, podając nadal firmę
+//    B — 403, bez zmiany danych. Obecny test zmiany A → B sprawdza zakaz przenoszenia, ale nie sprawdza ochrony przed edycją cudzego pracownika po ID.
+//    3. ADMIN przypisuje istniejącego użytkownika bez firmy do firmy A — sukces i potwierdzenie zapisu w bazie.
+//    To osobna ścieżka od aktualizacji pracownika już przypisanego.
+//
+    @Test
+    void shouldUpdateCompanyData() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(currentCompany.getId().toString());
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value("John"))
+            .andExpect(jsonPath("$.lastname").value("Doe"))
+            .andExpect(jsonPath("$.companyId").value(currentCompany.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(currentCompany.getName()))
+        ;
+    }
+
+        @Test
+        void shouldUpdateUserByCompanyAdmin() throws Exception {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+            String email = "pp-api-" + suffix + "@example.com";
+
+            Company currentCompany = this.companyFixture.createCompany();
+            User admin = this.userFixture.createCompanyAdmin("admin-" + suffix + "@example.com", currentCompany);
+            User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+            String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(currentCompany.getId().toString());
+
+            mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                    .with(jwt()
+                        .jwt(builder -> builder.subject(admin.getId().toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                    )
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body)
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.firstname").value("John"))
+                .andExpect(jsonPath("$.lastname").value("Doe"))
+                .andExpect(jsonPath("$.companyId").value(currentCompany.getId().toString()))
+                .andExpect(jsonPath("$.companyName").value(currentCompany.getName()))
+            ;
+        }
+
+    @Test
+    void shouldBlockUnsettingCompanyByAdmin() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": null
+            }
+            """;
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(CantChangeCompanyException.CANT_CHANGE_COMPANY))
+        ;
+    }
+    @Test
+    void shouldBlockUnsettingCompanyByCompanyAdmin() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        User admin = this.userFixture.createCompanyAdmin("admin-" + suffix + "@example.com", currentCompany);
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": null
+            }
+            """;
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(CantChangeCompanyException.CANT_CHANGE_COMPANY))
+        ;
+    }
+
+    @Test
+    void shouldBlockChangingCompanyByAdmin() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        Company otherCompany = this.companyFixture.createCompany();
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(otherCompany.getId().toString());
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isBadRequest())
+        ;
+    }
+
+    @Test
+    void shouldBlockChangingCompanyByCompanyAdmin() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        Company otherCompany = this.companyFixture.createCompany();
+        User admin = this.userFixture.createCompanyAdmin("admin-" + suffix + "@example.com", currentCompany);
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+            {
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": "%s"
+            }
+            """.formatted(otherCompany.getId().toString());
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isBadRequest())
+        ;
+    }
+
+    @Test
+    void shouldForbidsUpdateOtherCompanyByCompanyAdmin() throws Exception {
+        Company adminCompany = this.companyFixture.createCompany();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createCompanyAdmin("admin-" + suffix + "@example.com", adminCompany);
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        Company currentCompany = this.companyFixture.createCompany();
+        User user = this.userFixture.createUserWithCompany(email, currentCompany);
+
+        String body = """
+        {
+          "firstname": "John",
+          "lastname": "Doe",
+          "companyId": "%s"
+        }
+        """.formatted(currentCompany.getId().toString());
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isForbidden())
+        ;
+    }
+
+
+    @Test
+    void shouldUpdateCompanyByAdminIfEmpty() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        User user = this.userFixture.createUserWithCompany(email, null);
+
+        Company company = this.companyFixture.createCompany();
+
+        String body = """
+            {
+              "firstname": "%s",
+              "lastname": "%s",
+              "companyId": "%s"
+            }
+        """.formatted(user.getFirstname(), user.getLastname(), company.getId().toString());
+
+        mockMvc.perform(put("/api/user/%s".formatted(user.getId().toString()))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(user.getId().toString()))
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value(user.getFirstname()))
+            .andExpect(jsonPath("$.lastname").value(user.getLastname()))
+            .andExpect(jsonPath("$.companyId").value(company.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(company.getName()))
+        ;
+    }
+
+
+    @Test
+    void shouldThrowValidationErrorOnUserCreateWithWrongCompanyId() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
+
+        String email = "pp-api-" + suffix + "@example.com";
+
+        String body = """
+            {
+              "firstname": "Beata",
+              "lastname": "Bezpracowa",
+              "companyId": "%s"
+            }
+        """.formatted(UUID.randomUUID().toString());
+
+        mockMvc.perform(post("/api/user")
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isBadRequest())
+        ;
     }
 }

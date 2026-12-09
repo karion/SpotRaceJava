@@ -2,6 +2,7 @@ package pl.net.karion.SpotRacer.user.api.controller;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import java.util.UUID;
 
 public class CreateUserRequest {
 
@@ -17,6 +18,8 @@ public class CreateUserRequest {
 
     @NotBlank
     private String lastname;
+
+    private UUID companyId;
 
     protected CreateUserRequest() {
     }
@@ -35,5 +38,9 @@ public class CreateUserRequest {
 
     public String getLastname() {
         return lastname;
+    }
+
+    public UUID getCompanyId() {
+        return companyId;
     }
 }

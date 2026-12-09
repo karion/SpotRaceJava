@@ -56,7 +56,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+            null
         );
 
         Spot spot = new Spot(UUID.randomUUID(), "A1", null);
@@ -108,7 +109,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+                null
         );
 
         Spot spot = new Spot(
@@ -170,11 +172,12 @@ public class AssignmentServiceTest {
         UUID spotId = UUID.randomUUID();
 
         User user = new User(
-                UUID.randomUUID(),
-                "random@email.com",
-                "",
-                "Janina",
-                "Nowacka"
+            UUID.randomUUID(),
+            "random@email.com",
+            "",
+            "Janina",
+            "Nowacka",
+            null
         );
 
         when(userRepository.findById(user.getId()))
@@ -240,7 +243,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -295,7 +299,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+            null
         );
 
         Spot spot = new Spot(UUID.randomUUID(), "A1", null);
@@ -360,7 +365,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+            null
         );
 
         Spot spot = new Spot(UUID.randomUUID(), "A1", null);
@@ -431,7 +437,8 @@ public class AssignmentServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+            null
         );
 
         Spot spot = new Spot(UUID.randomUUID(), "A1", null);

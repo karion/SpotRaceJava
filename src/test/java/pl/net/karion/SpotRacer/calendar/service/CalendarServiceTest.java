@@ -106,7 +106,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -311,7 +312,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -354,7 +356,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -364,7 +367,8 @@ class CalendarServiceTest {
                 "other.user@email.com",
                 "",
                 "Oliwia",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             when(reservationProperties.standardWindowDays()).thenReturn(1);
@@ -405,7 +409,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -463,7 +468,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -512,14 +518,16 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
             User otherUser = new User(
                 UUID.randomUUID(),
                 "other.user@email.com",
                 "",
                 "Olga",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -568,14 +576,16 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
             User otherUser = new User(
                 UUID.randomUUID(),
                 "other.user@email.com",
                 "",
                 "Olga",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -622,14 +632,16 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
             User otherUser = new User(
                 UUID.randomUUID(),
                 "other.user@email.com",
                 "",
                 "Olga",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -678,14 +690,16 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
             User otherUser = new User(
                 UUID.randomUUID(),
                 "other.user@email.com",
                 "",
                 "Olga",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -738,7 +752,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -787,7 +802,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();
@@ -826,7 +842,9 @@ class CalendarServiceTest {
             assertThat(response.days().subList(2, 8))
                 .allSatisfy(day -> assertThat(day.availabilities())
                     .allSatisfy(availability -> assertThat(availability.status())
-                        .isEqualTo(SpotStatusEnum.NOT_OPEN_YET)));
+                        .isEqualTo(SpotStatusEnum.NOT_OPEN_YET)
+                    )
+                );
         }
     }
 
@@ -840,7 +858,8 @@ class CalendarServiceTest {
                 "random@email.com",
                 "",
                 "Jan",
-                "Kowalski"
+                "Kowalski",
+                null
             );
 
             UUID userId = user.getId();

@@ -63,7 +63,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -94,7 +95,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -153,7 +155,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -233,7 +236,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -312,7 +316,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         User otherUser = new User(
@@ -320,7 +325,8 @@ public class ReservationAvailabilityServiceTest {
                 "otherRandom@email.com",
                 "",
                 "Niedziela",
-                "Sopocka"
+                "Sopocka",
+            null
         );
 
         Spot spot = new Spot(
@@ -375,7 +381,8 @@ public class ReservationAvailabilityServiceTest {
                 "random@email.com",
                 "",
                 "Janina",
-                "Nowacka"
+                "Nowacka",
+            null
         );
 
         User otherUser = new User(
@@ -383,7 +390,8 @@ public class ReservationAvailabilityServiceTest {
                 "otherRandom@email.com",
                 "",
                 "Niedziela",
-                "Sopocka"
+                "Sopocka",
+            null
         );
 
         Spot spot = new Spot(
@@ -431,7 +439,8 @@ public class ReservationAvailabilityServiceTest {
             "random@email.com",
             "",
             "Janina",
-            "Nowacka"
+            "Nowacka",
+            null
         );
 
         Spot spot = new Spot(
@@ -480,7 +489,8 @@ public class ReservationAvailabilityServiceTest {
             "random@email.com",
             "",
             "Janina",
-            "Nowacka"
+            "Nowacka",
+            null
         );
 
         User otherUser = new User(
@@ -488,7 +498,8 @@ public class ReservationAvailabilityServiceTest {
             "otherRandom@email.com",
             "",
             "Niedziela",
-            "Sopocka"
+            "Sopocka",
+            null
         );
 
         Spot spot = new Spot(

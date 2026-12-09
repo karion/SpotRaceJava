@@ -11,7 +11,8 @@ public class UserMapper {
                 user.getEmail(),
                 user.getFirstname(),
                 user.getLastname(),
-                user.getRoles()
+                user.getRoles(),
+                user.getCompany()
         );
     }
 }
