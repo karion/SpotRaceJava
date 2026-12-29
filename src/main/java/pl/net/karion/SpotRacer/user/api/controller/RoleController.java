@@ -7,36 +7,36 @@ import java.util.UUID;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import pl.net.karion.SpotRacer.user.service.UserService;
+import pl.net.karion.SpotRacer.user.service.RoleService;
 
 @Tag(name = "Users", description = "Operacje na użytkownikach")
 @RestController
 @RequestMapping("/api/user")
 public class RoleController {
 
-    private final UserService userService;
+    private final RoleService roleService;
 
-    public RoleController(UserService userService) {
-        this.userService = userService;
+    public RoleController(RoleService roleService) {
+        this.roleService = roleService;
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/{id}/role")
     public UserResponse addRole(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateRolesRequest request
     ) {
-        return userService.addRole(id, request.roles());
+        return roleService.addRole(id, request.roles());
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/{id}/role")
     public UserResponse removeRole(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateRolesRequest request
     ) {
-        return userService.removeRole(id, request.roles());
+        return roleService.removeRole(id, request.roles());
     }
 }
