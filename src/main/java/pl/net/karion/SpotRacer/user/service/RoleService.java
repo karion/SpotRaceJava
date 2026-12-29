@@ -59,11 +59,11 @@ public class RoleService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Logged user is incorrect");
             }
 
-            if (fullCurrentUser.getCompany() == null) {
+            if (!fullCurrentUser.hasCompany()) {
                 throw new CompanyAdminHasNoCompanyException();
             }
 
-            if (user.getCompany() == null) {
+            if (!user.hasCompany()) {
                 throw new CantChangeUserFromOtherCompanyException();
             }
 

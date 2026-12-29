@@ -9,12 +9,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import pl.net.karion.SpotRacer.company.exception.CompanyNameCollision;
 import pl.net.karion.SpotRacer.company.fixture.CompanyFixture;
 import pl.net.karion.SpotRacer.company.model.Company;
 import pl.net.karion.SpotRacer.support.IntegrationTest;
 import pl.net.karion.SpotRacer.user.exception.CantChangeCompanyException;
 import pl.net.karion.SpotRacer.user.exception.CantSetOtherCompanyThenOwnException;
+import pl.net.karion.SpotRacer.user.exception.CompanyAdminHasNoCompanyException;
 import pl.net.karion.SpotRacer.user.fixture.UserFixture;
 import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
@@ -24,13 +24,14 @@ import java.util.UUID;
 import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+    import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
     class UserControllerTest extends IntegrationTest {
 
@@ -306,10 +307,17 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
         User saved = userFixture.createUser(email, "Sara", "Szukana");
 
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
 
-        mockMvc.perform(get("/api/user?search=szukana")
-                        .contentType(APPLICATION_JSON)
-                        .with(user("admin").roles("ADMIN")))
+        mockMvc
+            .perform(
+                get("/api/user?search=szukana")
+                .contentType(APPLICATION_JSON)
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+            )
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.page.totalElements", greaterThanOrEqualTo(1)))
             .andExpect(jsonPath("$.content.length()", greaterThanOrEqualTo(1)))
@@ -322,24 +330,24 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         User admin = this.userFixture.createAdminOnlyRole("admin-%s@example.com".formatted(suffix));
         String email = "john-api-" + suffix + "@example.com";
         String body1 = """
-                {
-                  "email": "%s",
-                  "password": "secret123",
-                  "firstname": "John",
-                  "lastname": "Doe",
-                  "companyId": null
-                }
-                """.formatted(email);
+            {
+              "email": "%s",
+              "password": "secret123",
+              "firstname": "John",
+              "lastname": "Doe",
+              "companyId": null
+            }
+        """.formatted(email);
 
         String body2 = """
-                {
-                  "email": "%s",
-                  "password": "secret123",
-                  "firstname": "Other",
-                  "lastname": "User",
-                  "companyId": null
-                }
-                """.formatted(email);
+            {
+              "email": "%s",
+              "password": "secret123",
+              "firstname": "Other",
+              "lastname": "User",
+              "companyId": null
+            }
+        """.formatted(email);
 
 
         Callable<MvcResult> requestA = () -> {
@@ -369,8 +377,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
             .andReturn()
             ;
         };
-
-        //userRepository.existsByEmail(request.getEmail())) {
 
         CyclicBarrier barrier = new CyclicBarrier(2);
 
@@ -429,13 +435,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         }
     }
 
-//    1. COMPANY_ADMIN tworzy pracownika we własnej firmie — 201, poprawne companyId w odpowiedzi i w bazie.
-//    Są testy dwóch odmów przy tworzeniu, ale brakuje dozwolonego przypadku.
-//    2. COMPANY_ADMIN próbuje aktualizować pracownika firmy B, podając nadal firmę
-//    B — 403, bez zmiany danych. Obecny test zmiany A → B sprawdza zakaz przenoszenia, ale nie sprawdza ochrony przed edycją cudzego pracownika po ID.
-//    3. ADMIN przypisuje istniejącego użytkownika bez firmy do firmy A — sukces i potwierdzenie zapisu w bazie.
-//    To osobna ścieżka od aktualizacji pracownika już przypisanego.
-//
     @Test
     void shouldUpdateCompanyData() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -723,6 +722,66 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
                 .content(body)
             )
             .andExpect(status().isBadRequest())
+        ;
+    }
+
+    @Test
+    void shouldShowOnlyCOmpanyUsers() throws Exception {
+        Company companyA = this.companyFixture.createCompany();
+        Company companyB = this.companyFixture.createCompany();
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User userCompanyA = this.userFixture.createUserWithCompany(
+            "z-andromeda_A_" + suffix + "@example.com",
+            companyA
+        );
+        User userCompanyB = this.userFixture.createUserWithCompany(
+            "a-andromeda_B_" + suffix + "@example.com",
+            companyB
+        );
+
+        User companyAdminA = this.userFixture.createCompanyAdmin(
+            "company-admin-A-" + suffix + "@example.com",
+            companyA
+        );
+
+        mockMvc
+            .perform(
+                get("/api/user?search=andromeda&page=0&size=1&sort=email,asc")
+                .contentType(APPLICATION_JSON)
+                .with(
+                    jwt()
+                    .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.page.totalElements", equalTo(1)))
+            .andExpect(jsonPath("$.content.length()", greaterThanOrEqualTo(1)))
+            .andExpect(jsonPath("$.content[0].id", equalTo(userCompanyA.getId().toString())))
+        ;
+    }
+
+    @Test
+    void shouldBlockSearchWithCompanyAdminWithoutCompany() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User companyAdminWithoutCompany = this.userFixture.createCompanyAdmin(
+            "company-admin-without-company-" + suffix + "@example.com",
+            null
+        );
+
+        mockMvc
+            .perform(
+                get("/api/user")
+                .contentType(APPLICATION_JSON)
+                .with(
+                    jwt()
+                        .jwt(builder -> builder.subject(companyAdminWithoutCompany.getId().toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+            )
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.message", equalTo(CompanyAdminHasNoCompanyException.COMPANY_ADMIN_HAS_NO_COMPANY)))
         ;
     }
 }

@@ -40,7 +40,7 @@ public class UserController {
         return userService.getById(id);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping
     public Page<UserResponse> getUsers(
