@@ -164,30 +164,4 @@ public class UserService {
 
         return UserMapper.toResponse(savedUser);
     }
-
-    public UserResponse addRole(UUID id, Set<Role> roles) {
-        User user = userRepository.findById(id)
-                .orElseThrow(UserNotFoundException::new);
-
-        roles.forEach(user::addRole);
-
-        User savedUser = userRepository.save(user);
-
-        return UserMapper.toResponse(savedUser);
-    }
-
-    public UserResponse removeRole(UUID id, Set<Role> roles) {
-        User user = userRepository.findById(id)
-                .orElseThrow(UserNotFoundException::new);
-
-        roles.forEach(user::removeRole);
-
-        if ((long) user.getRoles().size() < 1) {
-            throw new UserMustHaveRoleException();
-        }
-
-        User savedUser = userRepository.save(user);
-
-        return UserMapper.toResponse(savedUser);
-    }
 }

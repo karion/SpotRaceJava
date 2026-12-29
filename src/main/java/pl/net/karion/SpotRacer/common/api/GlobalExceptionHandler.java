@@ -1,7 +1,9 @@
 package pl.net.karion.SpotRacer.common.api;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import pl.net.karion.SpotRacer.assignment.exception.AssignmentNotFoundException;
 import pl.net.karion.SpotRacer.assignment.exception.AssignmentStartDateCannotBeMovedBackException;
 import pl.net.karion.SpotRacer.assignment.exception.SpotAlreadyAssignedException;
@@ -127,6 +129,29 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(CantSetOtherCompanyThenOwnException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public ErrorResponse handleCompanyHaveActiveElements(CantSetOtherCompanyThenOwnException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
+
+    @ExceptionHandler(CantChangeUserFromOtherCompanyException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleCompanyHaveActiveElements(CantChangeUserFromOtherCompanyException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
+
+    @ExceptionHandler(OnlyAdminCanSetAdminException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleCompanyHaveActiveElements(OnlyAdminCanSetAdminException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity handleResponseStatusException(ResponseStatusException ex) {
+        return new ResponseEntity(new ErrorResponse(ex.getReason()), ex.getStatusCode());
+    }
+
+    @ExceptionHandler(CompanyAdminHasNoCompanyException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ErrorResponse handleCompanyAdminHasNoCompany(CompanyAdminHasNoCompanyException ex) {
         return new ErrorResponse(ex.getMessage());
     }
 }

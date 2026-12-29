@@ -105,4 +105,9 @@ public class UserFixture {
         user.addRole(Role.USER);
         return userRepository.saveAndFlush(user);
     }
+
+    public User addRoleToUser(User user, Role role) {
+        user.addRole(role);
+        return userRepository.saveAndFlush(user);
+    }
 }

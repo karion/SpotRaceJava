@@ -206,3 +206,7 @@ open-app: ## Pokaż URL do aplikacji
 .PHONY: aa
 aa: ## Uruchom testy Maven w kontenerze app
 	$(COMPOSE) exec $(APP_SERVICE) ./mvnw -U test -Dtest=$(MVN_TEST)
+
+.PHONY: aad
+aad: ## Uruchom testy Maven w kontenerze app
+	$(COMPOSE) exec $(APP_SERVICE) ./mvnw -U test -Dtest=$(MVN_TEST) '-Dmaven.surefire.debug=-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005'
