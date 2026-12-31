@@ -5,7 +5,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 import pl.net.karion.SpotRacer.company.exception.CompanyNotFound;
 import pl.net.karion.SpotRacer.company.model.Company;
 import pl.net.karion.SpotRacer.company.model.CompanyRepository;
@@ -20,7 +22,8 @@ import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.Set;
+
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -127,17 +130,53 @@ public class UserService {
     }
 
     public UserResponse getById(UUID id) {
-        User user = userRepository.findById(id)
+        CurrentUser currentUser = this.currentUserProvider.currentUser();
+        User fullCurrentUser = this.userRepository.findById(currentUser.id()).orElse(null);
+
+        if (fullCurrentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Logged user is incorrect");
+        }
+
+        User user;
+
+        if (currentUser.hasRole(Role.ADMIN)) {
+
+            user = userRepository.findById(id)
                 .orElseThrow(UserNotFoundException::new);
 
+        } else if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
+            if (!fullCurrentUser.hasCompany()) {
+                throw new CompanyAdminHasNoCompanyException();
+            }
+            user = userRepository.findByIdAndCompany(id, fullCurrentUser.getCompany())
+                .orElseThrow(UserNotFoundException::new);
+        } else {
+            throw new UserNotFoundException();
+        }
+
         return UserMapper.toResponse(user);
+
     }
 
     public Page<UserResponse> getUsers(String search, Pageable pageable) {
+        CurrentUser currentUser = this.currentUserProvider.currentUser();
+        User fullCurrentUser = this.userRepository.findById(currentUser.id()).orElse(null);
+
+        if (fullCurrentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Logged user is incorrect");
+        }
+
         Specification<User> spec = Specification
-                .where(UserSpecifications.hasFirstname(search))
-                .or(UserSpecifications.hasLastname(search))
-                .or(UserSpecifications.hasEmail(search));
+            .where(UserSpecifications.hasFirstname(search))
+            .or(UserSpecifications.hasLastname(search))
+            .or(UserSpecifications.hasEmail(search));
+
+        if (!currentUser.hasRole(Role.ADMIN)) {
+            if (!fullCurrentUser.hasCompany()) {
+                throw new CompanyAdminHasNoCompanyException();
+            }
+            spec = spec.and(UserSpecifications.hasCompany(fullCurrentUser.getCompany()));
+        }
 
         return userRepository.findAll(spec, pageable)
                 .map(UserMapper::toResponse);
