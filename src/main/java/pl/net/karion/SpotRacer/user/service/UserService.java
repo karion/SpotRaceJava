@@ -22,6 +22,8 @@ import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -128,10 +130,32 @@ public class UserService {
     }
 
     public UserResponse getById(UUID id) {
-        User user = userRepository.findById(id)
+        CurrentUser currentUser = this.currentUserProvider.currentUser();
+        User fullCurrentUser = this.userRepository.findById(currentUser.id()).orElse(null);
+
+        if (fullCurrentUser == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Logged user is incorrect");
+        }
+
+        User user;
+
+        if (currentUser.hasRole(Role.ADMIN)) {
+
+            user = userRepository.findById(id)
                 .orElseThrow(UserNotFoundException::new);
 
+        } else if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
+            if (!fullCurrentUser.hasCompany()) {
+                throw new CompanyAdminHasNoCompanyException();
+            }
+            user = userRepository.findByIdAndCompany(id, fullCurrentUser.getCompany())
+                .orElseThrow(UserNotFoundException::new);
+        } else {
+            throw new UserNotFoundException();
+        }
+
         return UserMapper.toResponse(user);
+
     }
 
     public Page<UserResponse> getUsers(String search, Pageable pageable) {

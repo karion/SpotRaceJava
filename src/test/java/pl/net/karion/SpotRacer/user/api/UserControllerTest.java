@@ -15,6 +15,7 @@ import pl.net.karion.SpotRacer.support.IntegrationTest;
 import pl.net.karion.SpotRacer.user.exception.CantChangeCompanyException;
 import pl.net.karion.SpotRacer.user.exception.CantSetOtherCompanyThenOwnException;
 import pl.net.karion.SpotRacer.user.exception.CompanyAdminHasNoCompanyException;
+import pl.net.karion.SpotRacer.user.exception.UserNotFoundException;
 import pl.net.karion.SpotRacer.user.fixture.UserFixture;
 import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
@@ -122,15 +123,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String email = "pp-api-" + suffix + "@example.com";
 
-        User saved = userFixture.createUser(email, "Paulina", "Pobrana");
+        User saved = this.userFixture.createUser(email, "Paulina", "Pobrana");
+
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
 
         mockMvc.perform(get("/api/user/{id}", saved.getId())
-                .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(saved.getId().toString()))
-                .andExpect(jsonPath("$.email").value(email))
-                .andExpect(jsonPath("$.firstname").value("Paulina"))
-                .andExpect(jsonPath("$.lastname").value("Pobrana"))
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(saved.getId().toString()))
+            .andExpect(jsonPath("$.email").value(email))
+            .andExpect(jsonPath("$.firstname").value("Paulina"))
+            .andExpect(jsonPath("$.lastname").value("Pobrana"))
         ;
     }
 
@@ -138,10 +145,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     void shouldNotGetUserByRandomUuid() throws Exception {
 
         UUID id =  UUID.randomUUID();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User admin = this.userFixture.createAdminOnlyRole("admin-" + suffix + "@example.com");
 
         mockMvc.perform(get("/api/user/{id}", id.toString())
-                .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isNotFound())
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+            )
+            .andExpect(status().isNotFound())
         ;
     }
 
@@ -784,4 +797,99 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
             .andExpect(jsonPath("$.message", equalTo(CompanyAdminHasNoCompanyException.COMPANY_ADMIN_HAS_NO_COMPANY)))
         ;
     }
+
+    @Test
+    void shouldThrowNotFoundWhenCompanyAdminGetOtherCompanyUserById() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Company companyA = this.companyFixture.createCompany();
+        Company companyB = this.companyFixture.createCompany();
+
+        User companyAdminA = this.userFixture.createCompanyAdmin(
+            "company-admin-" +suffix + "@example.com",
+            companyA
+        );
+
+        User userB = this.userFixture.createUserWithCompany(
+            "B-user_" +suffix + "@example.com",
+            companyB
+        );
+        mockMvc
+            .perform(
+                get("/api/user/%s".formatted(userB.getId().toString()))
+                    .contentType(APPLICATION_JSON)
+                    .with(
+                        jwt()
+                            .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
+                            .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                    )
+            )
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message", equalTo(UserNotFoundException.USER_NOT_FOUND_MESSAGE)))
+        ;
+    }
+
+    @Test
+    void shouldCompanyAdminGetOwnCompanyUserById() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Company companyA = this.companyFixture.createCompany();
+
+        User companyAdminA = this.userFixture.createCompanyAdmin(
+            "company-admin-" +suffix + "@example.com",
+            companyA
+        );
+
+        User userA = this.userFixture.createUserWithCompany(
+            "A-user_" +suffix + "@example.com",
+            companyA
+        );
+        mockMvc
+            .perform(
+                get("/api/user/{id}", userA.getId().toString())
+                .contentType(APPLICATION_JSON)
+                .with(
+                    jwt()
+                        .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(userA.getId().toString()))
+            .andExpect(jsonPath("$.email").value(userA.getEmail()))
+            .andExpect(jsonPath("$.firstname").value(userA.getFirstname()))
+            .andExpect(jsonPath("$.lastname").value(userA.getLastname()))
+            .andExpect(jsonPath("$.companyId").value(companyA.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(companyA.getName()))
+        ;
+    }
+
+
+
+        @Test
+        void shouldThrowNotFoundWhenCompanyAdminGetUserWithoutCompanyById() throws Exception {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            Company companyA = this.companyFixture.createCompany();
+
+            User companyAdminA = this.userFixture.createCompanyAdmin(
+                "company-admin-" +suffix + "@example.com",
+                companyA
+            );
+
+            User user = this.userFixture.createUserWithCompany(
+                "B-user_" +suffix + "@example.com",
+                null
+            );
+            mockMvc
+                .perform(
+                    get("/api/user/{id}",user.getId().toString())
+                        .contentType(APPLICATION_JSON)
+                        .with(
+                            jwt()
+                                .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                        )
+                )
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message", equalTo(UserNotFoundException.USER_NOT_FOUND_MESSAGE)))
+            ;
+        }
 }

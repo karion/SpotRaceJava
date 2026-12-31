@@ -32,7 +32,7 @@ public class UserController {
         return userService.create(request);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY_ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping(path = "/{id}")
     public UserResponse getById(@PathVariable UUID id) {
