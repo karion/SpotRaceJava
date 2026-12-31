@@ -120,6 +120,12 @@ public class GlobalExceptionHandler {
         return new ErrorResponse(ex.getMessage());
     }
 
+    @ExceptionHandler(CantSetCompanyAdminWithoutCompanyException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleCompanyHaveActiveElements(CantSetCompanyAdminWithoutCompanyException ex) {
+        return new ErrorResponse(ex.getMessage());
+    }
+
     @ExceptionHandler(CantChangeCompanyException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResponse handleCompanyHaveActiveElements(CantChangeCompanyException ex) {

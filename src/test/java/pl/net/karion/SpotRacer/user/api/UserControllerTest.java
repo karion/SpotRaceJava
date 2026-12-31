@@ -1,10 +1,12 @@
 package pl.net.karion.SpotRacer.user.api;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,6 +49,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldCreateUser() throws Exception {
@@ -780,8 +785,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User companyAdminWithoutCompany = this.userFixture.createCompanyAdmin(
             "company-admin-without-company-" + suffix + "@example.com",
-            null
+            this.companyFixture.createCompany()
         );
+
+        int affectedRows = jdbcTemplate.update(
+            "UPDATE sp_user SET company_id = NULL WHERE id = ?",
+            companyAdminWithoutCompany.getId()
+        );
+
+        Assertions.assertEquals(1, affectedRows);
 
         mockMvc
             .perform(
