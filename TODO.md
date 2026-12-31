@@ -1,8 +1,19 @@
 # TODO — obsługa firm w SpotRacer
 
-Plan do samodzielnej realizacji, w kolejności zależności między etapami. Ukończone zadania poprzedniej tury zostały usunięte. Poniższy opis dotyczy planowanego rozwoju; aktualne zachowanie aplikacji opisuje [domena](docs/ai/domain.md).
+Plan dalszego rozwoju obsługi firm. Reguły parkingowe opisuje [dokument domeny](docs/ai/domain.md).
 
 ## Błędy do poprawy
+
+### Nadanie `COMPANY_ADMIN` użytkownikowi bez firmy
+
+- [ ] Zablokuj nadanie `COMPANY_ADMIN` kontu bez przypisanej firmy. `RoleService.addRole` pozwala dziś `ADMIN` zapisać ten stan. Odczyt pracowników w roli `COMPANY_ADMIN` bez uprawnień `ADMIN` kończy się wtedy odpowiedzią `500`.
+- Brak firmy u `COMPANY_ADMIN` jest naruszeniem reguły danych. Odczyt wykrywa już ten stan. Poprawkę zacznij w ścieżce nadawania roli, przed zapisem.
+- **Gotowe, gdy** test potwierdza odmowę nadania roli użytkownikowi bez firmy oraz zachowanie jego dotychczasowych ról. Nadanie tej roli użytkownikowi z firmą nadal działa. [RoleService.java](src/main/java/pl/net/karion/SpotRacer/user/service/RoleService.java) · [RoleControllerTest.java](src/test/java/pl/net/karion/SpotRacer/user/api/RoleControllerTest.java)
+
+### Aktualizacja użytkownika przez konto z dwiema rolami administracyjnymi
+
+- [ ] Daj `ADMIN` pierwszeństwo przy ustalaniu zakresu aktualizacji w `UserService`. Dziś konto z rolami `ADMIN` i `COMPANY_ADMIN` podlega sprawdzeniu firmy, które może odrzucić aktualizację pracownika spoza jego firmy.
+- **Gotowe, gdy** konto z obiema rolami może zaktualizować dane pracownika innej firmy przy zachowaniu przypisania pracownika. Konto z samą rolą `COMPANY_ADMIN` nadal otrzymuje odmowę w tym samym scenariuszu. Zachowaj wspólne reguły zmiany firmy pracownika. [UserService.java](src/main/java/pl/net/karion/SpotRacer/user/service/UserService.java) · [UserControllerTest.java](src/test/java/pl/net/karion/SpotRacer/user/api/UserControllerTest.java)
 
 ### Deadlock przy równoczesnej aktualizacji przydziałów
 
@@ -27,31 +38,26 @@ Plan do samodzielnej realizacji, w kolejności zależności między etapami. Uko
 
 ## Etap 1. Firma, pracownicy i uprawnienia
 
-**Cel:** administrator firmy zarządza wyłącznie pracownikami swojej firmy.
+Działają już `Company`, powiązanie użytkownika z firmą i operacje tworzenia, odczytu oraz aktualizacji firm. `POST /api/user` dopuszcza `ADMIN` i `COMPANY_ADMIN` przez kontrolę na poziomie metody. Odczyt listy i szczegółów korzysta z `CurrentUserProvider` i danych firmy z bazy. Lista ogranicza zakres przed paginacją, również dla `totalElements`. W szczegółach `COMPANY_ADMIN` dostaje jednakowe `404` dla braku rekordu, pracownika obcej firmy i użytkownika bez firmy. Błędy nadawania ról i aktualizacji są opisane wyżej.
 
-### Zadania
+### Przypisanie użytkowników i status firmy
 
-- [ ] Ustal minimalne dane `Company` oraz kontrakt tworzenia, odczytu i aktualizacji firmy przez zarządcę.
-- [ ] Rozpisz uprawnienia zarządcy parkingów, administratora firmy i pracownika. Ustal nazwy ról, możliwość łączenia roli administratora firmy z pracownikiem oraz sposób działania konta zarządcy bez firmy.
-- [ ] Ustal sposób utworzenia pierwszego administratora firmy i zasady nadawania kolejnych uprawnień. Administrator firmy nie może nadać sobie ani innemu użytkownikowi uprawnień zarządcy parkingów.
-- [ ] Zaplanuj przypisanie istniejących użytkowników do firm i przejście z obecnej roli `ADMIN` na nowy podział. Dodawaj kolejne migracje Flyway; zachowaj istniejące dane i migracje.
-- [ ] Dodaj model `Company` i powiązanie pracownika z jedną firmą, wraz z potrzebnymi operacjami API.
-- [ ] Dostosuj tworzenie pracowników do zarządzania przez firmę. Rozstrzygnij rolę obecnego publicznego `POST /api/user`, aby nie pozwalał samodzielnie dołączyć do dowolnej firmy.
-- [ ] Ogranicz odczyty, wyszukiwanie, aktualizacje użytkowników i zarządzanie rolami do dozwolonej firmy. Sprawdzaj zakres także przy bezpośrednim podaniu identyfikatora i wartości firmy w żądaniu.
-- [ ] Ustal sposób uzyskiwania firmy zalogowanego użytkownika przez istniejący `CurrentUserProvider` i dostosuj logowanie/JWT. Określ zachowanie już wydanych tokenów po zmianie uprawnień.
-- [ ] Ustal, czy pierwsza wersja dopuszcza przenoszenie pracownika między firmami. Jeśli tak, określ postępowanie z jego przydziałami, rezerwacjami i dostępem do wcześniejszych danych przed udostępnieniem takiej operacji.
+- [ ] Zaplanuj przypisanie istniejących użytkowników do firm i przejście na docelowy podział ról w środowisku z danymi. Migracja V8 dodaje opcjonalne `company_id`. `ADMIN` może już przypisać firmę użytkownikowi bez firmy przez aktualizację użytkownika.
+- [ ] Ustal, czy dopuścić przenoszenie pracownika między firmami. Aktualnie przypisanej firmy nie można zmienić ani usunąć przez aktualizację użytkownika. Jeśli transfer wejdzie do zakresu, określ los przydziałów, rezerwacji i dostępu do wcześniejszych danych.
+- [ ] Ustal skutki dezaktywacji firmy dla pracowników i przyszłych rezerwacji. `active` wpływa obecnie na ograniczenie unikalności nazwy. Sprawdzenia zakresu odczytu pracowników i nadawania ról nie używają tego pola. [V7](src/main/resources/db/migration/V7__sp_company.sql) · [CompanyService.java](src/main/java/pl/net/karion/SpotRacer/company/service/CompanyService.java)
 
-**Punkt startowy:** moduły `user` i `security`, zwłaszcza `User`, `Role`, `UserService`, `RoleController`, `CurrentUserProvider` i `JwtService`. Wzorce testów: `UserControllerTest`, `RoleControllerTest` oraz `LoginControllerTest`.
+### Zachowanie JWT po zmianie ról
 
-**Scenariusze testowe:** administrator A zarządza pracownikiem A; odczyt i zmiana pracownika B są niedozwolone; lista i wyszukiwanie nie ujawniają pracowników B; podmiana firmy w żądaniu i próba nadania roli zarządcy są odrzucane; rzeczywisty JWT zachowuje właściwy zakres dostępu; brak uwierzytelnienia nie daje dostępu do operacji firmy.
-
-**Gotowe, gdy:** firma może rozpocząć zarządzanie pracownikami, a jej administrator nie uzyskuje dostępu do pracowników innych firm przez żaden z udostępnionych endpointów.
+- [ ] Osobno ustal, od kiedy nadanie lub odebranie roli ma wpływać na już wydane tokeny. `JwtService` zapisuje role w JWT w momencie logowania.
+- [ ] Dodaj test z rzeczywistym tokenem z logowania. Użyj go po odebraniu roli i sprawdź zachowanie zgodne z przyjętą regułą. Wzorzec logowania i użycia tokena jest w [LoginControllerTest.java](src/test/java/pl/net/karion/SpotRacer/security/api/controller/LoginControllerTest.java).
 
 ## Etap 2. Przydziały miejsc firmom i dostępność
 
 **Cel:** firma i jej pracownicy korzystają z miejsca tylko w okresie przydzielonym przez zarządcę.
 
 ### 2.1. Przydział miejsca firmie
+
+Pierwszy scenariusz obejmuje przydzielenie jednego miejsca firmie na okres z obiema granicami włącznie i odrzucenie drugiego przydziału, który nakłada się na ten okres. Powiązanie z przydziałami pracowników, rezerwacjami i kalendarzem jest kolejnym krokiem.
 
 - [ ] Opisz kontrakt `CompanySpotAllocation`: firma, konkretne miejsce oraz zakres dat. Zachowaj obie granice włącznie, zgodnie z obecnym `Assignment`; brak końca oznacza okres otwarty.
 - [ ] Zaplanuj przydziały firmowe dla istniejących miejsc tak, aby obejmowały zachowywane przydziały pracowników i rezerwacje. Ustal sposób rozpoznawania niespójnych danych przed migracją.
@@ -106,7 +112,7 @@ Plan do samodzielnej realizacji, w kolejności zależności między etapami. Uko
 - [ ] Sprawdź, że uprawnienia interwencyjne zarządcy nie nadają administratorowi firmy dostępu do innych firm.
 - [ ] Ustal, czy interwencja wymaga podania powodu i zapisu wykonawcy, czasu oraz zmienionych danych. Propozycja do potwierdzenia: historia interwencji dostępna administratorowi zainteresowanej firmy.
 
-**Punkt startowy:** operacje aktualizacji i usuwania w `AssignmentService`, anulowanie w `ReservationService` oraz obsługa konfliktów firmowego przydziału z etapu 2.
+Punktem wyjścia są istniejące operacje aktualizacji i usuwania w `AssignmentService` oraz anulowania w `ReservationService`. W tym etapie trzeba powiązać je z obsługą konfliktów firmowego przydziału z etapu 2.
 
 **Scenariusze testowe:** firma ma miejsce do grudnia i zależne dane na grudzień; skrócenie do listopada jest odrzucone; zarządca porządkuje przydziały i rezerwacje; ponowiona zmiana działa; nowa zależność powstała przed końcową zmianą nadal ją blokuje; administrator innej firmy nie może przeprowadzić interwencji.
 
@@ -115,13 +121,13 @@ Plan do samodzielnej realizacji, w kolejności zależności między etapami. Uko
 ## Weryfikacja i dokumentacja
 
 - [ ] W każdym etapie dopisz testy związane z nowym zachowaniem i dostosuj istniejące fixture'y do firm. Stosuj [wytyczne testów](src/test/AGENTS.md).
-- [ ] Zweryfikuj migracje na pustej bazie i na bazie zawierającej dotychczasowe dane, w odizolowanym środowisku testowym.
+- [ ] Zweryfikuj migracje na bazie zawierającej dotychczasowe dane, w odizolowanym środowisku testowym.
 - [ ] Przejdź pełny scenariusz: zarządca tworzy firmę i przydziela jej miejsce, administrator firmy dodaje pracownika i nadaje pierwszeństwo, pracownik loguje się i rezerwuje, zarządca porządkuje zależności przed skróceniem okresu.
 - [ ] Sprawdź regresje: równoczesną rezerwację tego samego miejsca, pierwszeństwo pracownika, JWT, format błędów, stronicowanie oraz wydajność kalendarza po dodaniu danych firmowych. Wykorzystaj istniejący `CalendarPerformanceTest`.
 - [ ] Po wdrożeniu kolejnych etapów aktualizuj `docs/ai/domain.md` i opis kontraktów API tak, aby przedstawiały faktycznie działające zachowanie.
 - [ ] Przed testami sprawdź `make status`. Testy uruchamiaj przez `make test` / `make mvn-test`, a pełną weryfikację całości przez `make mvn-verify`. Wymagane są działający kontener `app`, infrastruktura testowa i klucze JWT zgodnie z wytycznymi projektu.
 
-Przy przygotowaniu tego planu przejrzano statycznie bieżący kod i układ testów. Testów nie uruchamiano; wykonano wyłącznie zmianę dokumentacji.
+Weryfikacja z 2026-12-31 objęła `make mvn-verify` w kontenerze `app`. Przeszło 239 testów, Maven zbudował JAR, a Flyway zastosował 8 migracji na pustej bazie PostgreSQL z Testcontainers. Test równoczesnej aktualizacji przydziałów przeszedł w tym przebiegu. Zadanie dotyczące deadlocku pozostaje otwarte.
 
 ## Pomysły na przyszłość
 
