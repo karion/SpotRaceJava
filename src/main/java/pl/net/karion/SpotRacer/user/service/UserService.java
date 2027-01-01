@@ -23,7 +23,6 @@ import pl.net.karion.SpotRacer.user.model.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -89,7 +88,9 @@ public class UserService {
     private void checkUpdateCompanyChangePermission(Company currentCompany, Company newCompany) throws IllegalStateException {
         CurrentUser currentUser = this.currentUserProvider.currentUser();
 
-        if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
+        if (currentUser.hasRole(Role.ADMIN)) {
+
+        } else if (currentUser.hasRole(Role.COMPANY_ADMIN)) {
             if (currentCompany == null) {
                 throw new CantSetOtherCompanyThenOwnException();
             }

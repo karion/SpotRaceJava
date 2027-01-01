@@ -2,6 +2,7 @@ package pl.net.karion.SpotRacer.user.model;
 
 import jakarta.persistence.*;
 import pl.net.karion.SpotRacer.company.model.Company;
+import pl.net.karion.SpotRacer.user.exception.CantSetCompanyAdminWithoutCompanyException;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -92,6 +93,10 @@ public class User {
     }
 
     public void addRole(Role role) {
+        if (role == Role.COMPANY_ADMIN && !hasCompany()) {
+            throw new CantSetCompanyAdminWithoutCompanyException();
+        }
+
         roles.add(role);
     }
 

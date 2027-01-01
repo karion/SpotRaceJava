@@ -1,12 +1,15 @@
 package pl.net.karion.SpotRacer.user.api;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.net.karion.SpotRacer.company.fixture.CompanyFixture;
 import pl.net.karion.SpotRacer.company.model.Company;
 import pl.net.karion.SpotRacer.support.IntegrationTest;
+import pl.net.karion.SpotRacer.user.exception.CantSetCompanyAdminWithoutCompanyException;
 import pl.net.karion.SpotRacer.user.fixture.UserFixture;
 import pl.net.karion.SpotRacer.user.model.Role;
 import pl.net.karion.SpotRacer.user.model.User;
@@ -32,6 +35,9 @@ public class RoleControllerTest extends IntegrationTest {
 
     @Autowired
     private CompanyFixture companyFixture;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldAddRole() throws Exception {
@@ -433,9 +439,15 @@ public class RoleControllerTest extends IntegrationTest {
 
         User companyAdminWithoutCompany = this.userFixture.createCompanyAdmin(
             "company_admin_" + suffix + "@example.com",
-            null
+            this.companyFixture.createCompany()
         );
 
+        int affectedRows = jdbcTemplate.update(
+            "UPDATE sp_user SET company_id = NULL WHERE id = ?",
+            companyAdminWithoutCompany.getId()
+        );
+
+        Assertions.assertEquals(1, affectedRows);
         User user = this.userFixture.createUserWithCompany(email, company);
 
         String body = """
@@ -563,5 +575,40 @@ public class RoleControllerTest extends IntegrationTest {
             )
             .andExpect(status().isForbidden())
         ;
+    }
+
+    @Test
+    void shouldThrowConflictWhenAddingCompanyAdminToUserWithoutCompany() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        User admin = this.userFixture.createAdminOnlyRole(
+            "admin-" + suffix + "@example.com"
+        );
+
+        User user = this.userFixture.createUserWithCompany(
+            "user-" + suffix + "@example.com",
+            null
+        );
+
+        String body = """
+                {
+                    "roles": ["COMPANY_ADMIN"]
+            }
+            """;
+
+        mockMvc
+            .perform(post("/api/user/{id}/role", user.getId())
+                .contentType(APPLICATION_JSON)
+                .content(body)
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+            )
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message")
+                .value(CantSetCompanyAdminWithoutCompanyException.CANT_SET_COMPANY_ADMIN_WITHOUT_COMPANY))
+        ;
+
     }
 }

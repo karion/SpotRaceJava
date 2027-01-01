@@ -1,10 +1,12 @@
 package pl.net.karion.SpotRacer.user.api;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +19,7 @@ import pl.net.karion.SpotRacer.user.exception.CantSetOtherCompanyThenOwnExceptio
 import pl.net.karion.SpotRacer.user.exception.CompanyAdminHasNoCompanyException;
 import pl.net.karion.SpotRacer.user.exception.UserNotFoundException;
 import pl.net.karion.SpotRacer.user.fixture.UserFixture;
+import pl.net.karion.SpotRacer.user.model.Role;
 import pl.net.karion.SpotRacer.user.model.User;
 import pl.net.karion.SpotRacer.user.model.UserRepository;
 
@@ -47,6 +50,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldCreateUser() throws Exception {
@@ -780,8 +786,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User companyAdminWithoutCompany = this.userFixture.createCompanyAdmin(
             "company-admin-without-company-" + suffix + "@example.com",
-            null
+            this.companyFixture.createCompany()
         );
+
+        int affectedRows = jdbcTemplate.update(
+            "UPDATE sp_user SET company_id = NULL WHERE id = ?",
+            companyAdminWithoutCompany.getId()
+        );
+
+        Assertions.assertEquals(1, affectedRows);
 
         mockMvc
             .perform(
@@ -864,32 +877,76 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 
 
-        @Test
-        void shouldThrowNotFoundWhenCompanyAdminGetUserWithoutCompanyById() throws Exception {
-            String suffix = UUID.randomUUID().toString().substring(0, 8);
-            Company companyA = this.companyFixture.createCompany();
+    @Test
+    void shouldThrowNotFoundWhenCompanyAdminGetUserWithoutCompanyById() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Company companyA = this.companyFixture.createCompany();
 
-            User companyAdminA = this.userFixture.createCompanyAdmin(
-                "company-admin-" +suffix + "@example.com",
-                companyA
-            );
+        User companyAdminA = this.userFixture.createCompanyAdmin(
+            "company-admin-" +suffix + "@example.com",
+            companyA
+        );
 
-            User user = this.userFixture.createUserWithCompany(
-                "B-user_" +suffix + "@example.com",
-                null
-            );
-            mockMvc
-                .perform(
-                    get("/api/user/{id}",user.getId().toString())
-                        .contentType(APPLICATION_JSON)
-                        .with(
-                            jwt()
-                                .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
-                                .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
-                        )
-                )
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message", equalTo(UserNotFoundException.USER_NOT_FOUND_MESSAGE)))
-            ;
+        User user = this.userFixture.createUserWithCompany(
+            "B-user_" +suffix + "@example.com",
+            null
+        );
+        mockMvc
+            .perform(
+                get("/api/user/{id}",user.getId().toString())
+                    .contentType(APPLICATION_JSON)
+                    .with(
+                        jwt()
+                            .jwt(builder -> builder.subject(companyAdminA.getId().toString()))
+                            .authorities(new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                    )
+            )
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message", equalTo(UserNotFoundException.USER_NOT_FOUND_MESSAGE)))
+        ;
+    }
+
+    @Test
+    void shouldAdminWithCompanyAdminUpdateOtherCompanyUser() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        Company companyA = this.companyFixture.createCompany();
+        User admin = this.userFixture.createCompanyAdmin(
+            "admin-" + suffix + "@example.com",
+            companyA
+        );
+        this.userFixture.addRoleToUser(admin, Role.ADMIN);
+
+        Company companyB = this.companyFixture.createCompany();
+        User userB = this.userFixture.createUserWithCompany(
+            "B-user_" +suffix + "@example.com",
+            companyB
+        );
+
+        String body = """
+        {
+              "firstname": "Beata",
+              "lastname": "Bezpracowa",
+              "companyId": "%s"
         }
+        """.formatted(companyB.getId().toString());
+
+        mockMvc.perform(put("/api/user/{id}",  userB.getId().toString())
+                .with(jwt()
+                    .jwt(builder -> builder.subject(admin.getId().toString()))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_COMPANY_ADMIN"))
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(userB.getId().toString()))
+            .andExpect(jsonPath("$.email").value(userB.getEmail()))
+            .andExpect(jsonPath("$.firstname").value("Beata"))
+            .andExpect(jsonPath("$.lastname").value("Bezpracowa"))
+            .andExpect(jsonPath("$.companyId").value(companyB.getId().toString()))
+            .andExpect(jsonPath("$.companyName").value(companyB.getName()))
+        ;
+
+    }
 }
