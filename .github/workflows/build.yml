@@ -33,10 +33,10 @@ jobs:
       SPRING_DATASOURCE_PASSWORD: myapp
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Setup JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -49,4 +49,6 @@ jobs:
           echo "${{ secrets.JWT_PRIVATE_KEY }}" > src/main/resources/certs/private.pem
 
       - name: Build
+        env:
+          MVNW_VERBOSE: 'true'
         run: ./mvnw verify
